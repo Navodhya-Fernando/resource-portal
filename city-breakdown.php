@@ -2,9 +2,7 @@
 
   <!-- Filter Controls -->
   <div class="filter-bar">
-    <input id="citySearch" class="filter-search" type="text" placeholder="Search recruiters… (e.g., Hays, Randstad)" />
-
-    <!-- Desktop Chips -->
+    <!-- Desktop Chips (single-select) -->
     <div class="chip-row" id="cityChips">
       <button class="chip" data-key="melbourne" aria-pressed="true">Melbourne</button>
       <button class="chip" data-key="sydney">Sydney</button>
@@ -14,9 +12,9 @@
       <button class="chip" data-key="regional">Regional</button>
     </div>
 
-    <!-- Mobile Dropdown -->
-    <label class="mobile-filter-label" for="citySelect">Filter cities</label>
-    <select id="citySelect" class="mobile-multiselect" multiple>
+    <!-- Mobile Dropdown (single-select now) -->
+    <label class="mobile-filter-label" for="citySelect">Filter city</label>
+    <select id="citySelect" class="mobile-multiselect">
       <option value="melbourne" selected>Melbourne</option>
       <option value="sydney">Sydney</option>
       <option value="brisbane">Brisbane</option>
@@ -24,7 +22,7 @@
       <option value="adelaide">Adelaide</option>
       <option value="regional">Regional</option>
     </select>
-    <small class="mobile-filter-hint">Tip: tap and select multiple.</small>
+    <small class="mobile-filter-hint">Tip: choose one city.</small>
   </div>
 
   <!-- Recruiter Cards -->
@@ -157,17 +155,6 @@
   margin-bottom: 12px;
 }
 
-.filter-search {
-  width: 100%;
-  max-width: 600px;
-  margin: 0 auto;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 2px solid #eee;
-  font-size: 14px;
-  text-align: center;
-}
-
 .chip-row {
   display: flex;
   flex-wrap: wrap;
@@ -248,29 +235,39 @@
 (function(){
   const chips = Array.from(document.querySelectorAll('#cityChips .chip'));
   const select = document.getElementById('citySelect');
-  const searchInput = document.getElementById('citySearch');
   const grid = document.getElementById('cityRecruiterGrid');
   const cards = Array.from(grid.querySelectorAll('.card'));
   const noResults = document.getElementById('cityNoResults');
 
-  function getActiveKeys(){
+  function getActiveKey(){
     const useChips = window.matchMedia('(min-width: 601px)').matches;
-    return useChips
-      ? chips.filter(c => c.getAttribute('aria-pressed') === 'true').map(c => c.dataset.key)
-      : Array.from(select.selectedOptions).map(o => o.value);
+    if (useChips) {
+      const active = chips.find(c => c.getAttribute('aria-pressed') === 'true');
+      return active ? active.dataset.key : null;
+    }
+    return select.value || null;
+  }
+
+  function setActiveChip(key){
+    chips.forEach(c => {
+      const on = c.dataset.key === key;
+      c.setAttribute('aria-pressed', String(on));
+      c.classList.toggle('active', on);
+    });
+  }
+
+  function setSelectValue(key){
+    if (!key) return;
+    select.value = key;
   }
 
   function applyFilters(){
-    const q = searchInput.value.trim().toLowerCase();
-    const activeKeys = getActiveKeys();
-
+    const activeKey = getActiveKey();
     let anyVisible = false;
+
     cards.forEach(card => {
-      const name = card.querySelector('.card-title').textContent.toLowerCase();
       const tags = (card.dataset.cities || '').split(',').map(s => s.trim());
-      const matchesText = !q || name.includes(q);
-      const matchesChips = activeKeys.length === 0 || activeKeys.some(k => tags.includes(k));
-      const show = matchesText && matchesChips;
+      const show = !activeKey || tags.includes(activeKey);
       card.style.display = show ? '' : 'none';
       if (show) anyVisible = true;
     });
@@ -278,27 +275,39 @@
     noResults.hidden = anyVisible;
   }
 
+  // CHIP clicks: behave like radio buttons
   chips.forEach(chip => {
     chip.addEventListener('click', () => {
-      const pressed = chip.getAttribute('aria-pressed') === 'true';
-      chip.setAttribute('aria-pressed', String(!pressed));
-      chip.classList.toggle('active', !pressed);
+      const key = chip.dataset.key;
+      setActiveChip(key);     // turn this one on, others off
+      setSelectValue(key);    // sync dropdown
       applyFilters();
     });
   });
 
-  select.addEventListener('change', applyFilters);
-  searchInput.addEventListener('input', applyFilters);
-
-  window.addEventListener('resize', () => {
-    const isMobile = window.matchMedia('(max-width: 600px)').matches;
-    if (isMobile) {
-      const activeKeys = chips.filter(c => c.getAttribute('aria-pressed') === 'true').map(c => c.dataset.key);
-      Array.from(select.options).forEach(o => o.selected = activeKeys.includes(o.value));
-    }
+  // SELECT change: single value
+  select.addEventListener('change', () => {
+    const key = select.value;
+    setActiveChip(key);       // sync chips
     applyFilters();
   });
 
+  // Keep chips/select in sync when crossing breakpoint
+  let lastMobile = window.matchMedia('(max-width: 600px)').matches;
+  window.addEventListener('resize', () => {
+    const isMobile = window.matchMedia('(max-width: 600px)').matches;
+    if (isMobile !== lastMobile) {
+      const key = getActiveKey();
+      setActiveChip(key);
+      setSelectValue(key);
+      lastMobile = isMobile;
+      applyFilters();
+    }
+  });
+
+  // Initial run
+  setActiveChip('melbourne');
+  setSelectValue('melbourne');
   applyFilters();
 })();
 </script>
